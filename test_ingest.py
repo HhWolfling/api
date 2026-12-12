@@ -15,7 +15,11 @@ from chainsentinel_api import ChainSentinelEngine
 class TransactionCountTest(unittest.TestCase):
     def setUp(self):
         self.engine = ChainSentinelEngine()
-        self.enterContext(patch.multiple(service, API_KEY="test-only", engine=self.engine))
+        self.enterContext(patch.multiple(
+            service, API_KEY="test-only", engine=self.engine,
+            DISCORD_WEBHOOK_URL="", WEBHOOK_URL="https://example.invalid/events",
+        ))
+        self.enterContext(patch.object(service, "deliver", return_value=True))
         self.client = self.enterContext(TestClient(service.app))
 
     def send(self, txid, outputs, key="test-only"):
@@ -32,8 +36,7 @@ class TransactionCountTest(unittest.TestCase):
         self.assertEqual(self.count(), 0)
         self.assertEqual(self.send("small", [{"value": 1}]).status_code, 200)
         self.assertEqual(self.count(), 1)
-        with patch.object(self.engine, "dispatch_webhook_simulated", return_value=True):
-            result = self.send("both", [{"value": 100_000_000, "scriptpubkey_type": "op_return"}])
+        result = self.send("both", [{"value": 100_000_000, "scriptpubkey_type": "op_return"}])
         self.assertEqual(result.json()["events_detected"], 2)
         self.assertEqual(self.count(), 2)
 

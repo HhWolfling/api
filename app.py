@@ -47,7 +47,7 @@ def ingest_mempool_tx(
     if x_api_key != API_KEY:
         raise HTTPException(status_code=401, detail="Invalid Sovereign API Key")
     
-    events = engine.parse_transaction(payload.dict())
+    events = engine.process_transaction(payload.model_dump())
     dispatched = []
     
     for ev in events:

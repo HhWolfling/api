@@ -2,6 +2,7 @@ import json
 import logging
 import random
 import time
+from threading import Lock
 from typing import Dict, List, Any
 
 # Configure logging
@@ -62,8 +63,16 @@ class ChainSentinelEngine:
         self.valkyrie = PettyValkyrieResilience()
         self.hydra = HydraLogicVectorSprout(primary_endpoint)
         self.min_value_sats = min_value_sats
+        self._counter_lock = Lock()
         self.processed_txs = 0
         self.alerts_dispatched = 0
+
+    def process_transaction(self, tx: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Count each successfully parsed transaction once, independent of alert count."""
+        events = self.parse_transaction(tx)
+        with self._counter_lock:
+            self.processed_txs += 1
+        return events
 
     def parse_transaction(self, tx: Dict[str, Any]) -> List[Dict[str, Any]]:
         events = []
@@ -152,9 +161,8 @@ class ChainSentinelEngine:
 
         for cycle in range(1, cycles + 1):
             tx = mock_stream[(cycle - 1) % len(mock_stream)]
-            self.processed_txs += 1
             print(f"\n[STREAM CYCLE #{cycle}] Ingesting Mempool Transaction: {tx['txid']}...")
-            events = self.parse_transaction(tx)
+            events = self.process_transaction(tx)
             
             if not events:
                 print("  └─► No target script or threshold matches.")

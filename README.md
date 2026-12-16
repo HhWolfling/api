@@ -2,7 +2,7 @@
 
 ChainSentinel inspects Bitcoin transactions submitted to FastAPI. It sends a notification for each OP_RETURN output and each output worth at least 100,000,000 satoshis (1 BTC). A single output can trigger both rules.
 
-**You supply the feed.** Connect a transaction producer to the ingest endpoint. This service does not subscribe to a public mempool feed or issue subscriber keys. Each instance has one operator-managed API key and one destination. The standalone script in `chainsentinel_api.py` is an offline simulation.
+The web service accepts transactions from an external producer. You can also run the optional read-only listener independently. Each API instance uses one operator-managed key and one destination. Subscriber key issuance is manual. Running `chainsentinel_api.py` starts an offline simulation.
 
 ## Setup
 
@@ -42,14 +42,45 @@ Each output requires a nonnegative integer `value` in satoshis. Optional fields 
 
 Delivery stops at the first unconfirmed POST or when ten seconds have elapsed before the next attempt. Each POST uses a two-second connect timeout and a four-second read timeout. Redirects are disabled. There is no persistent queue, automatic retry or alternate destination.
 
+## Optional Bitcoin listener
+
+Run `sentinel_engine.py` as a separate process. It uses the same transaction rules as the API and has its own counters. The web server never launches it. The listener writes one JSON record per matching output and rule to standard output. It does not forward transactions to the web server.
+
+### Replay an example offline
+
+Save this one line as `sample.jsonl`. Its sample output contains the word “hello”.
+
+```json
+{"mempool-transactions":{"sequence":1,"added":[{"txid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","vout":[{"value":0,"scriptpubkey":"6a0568656c6c6f"}]}]}}
+```
+
+Run `python sentinel_engine.py --replay sample.jsonl --term hello`. Expect one OP_RETURN match at output 0 with five bytes of data. Replay has no network access requirement and rejects `--notify`.
+
+### Observe the public feed
+
+Run `python sentinel_engine.py --live --term hello` for a read-only subscription. Stop with Ctrl+C. The listener requests `track-mempool` from mempool.space and consumes `mempool-transactions.added`. The service can disconnect, lag or miss transactions. A mempool sighting does not establish block confirmation, origin or intent.
+
+- Repeat `--term` for case-insensitive literal matches on UTF-8 data extracted from OP_RETURN pushes. Without terms, all identified OP_RETURN outputs appear locally. Binary or malformed payloads cannot produce a phrase match.
+- Set `--min-sats` to change the independent per-output value threshold (default 100,000,000 satoshis). Large outputs appear locally even when a phrase filter is active.
+- Records include the transaction ID, output index, source, UTC observation time, sequence when available and a transaction link. For decodable OP_RETURN data they include the payload byte count, SHA-256 digest and matched terms. Replay timestamps show when you ran the replay. Keep the original frame for independent verification.
+- Reconnects use backoff up to 60 seconds. A refused WebSocket handshake with HTTP 429 stops the process. The listener reports sequence gaps and remembers the latest 50,000 transaction IDs in memory. There is no gap recovery or durable deduplication.
+
+### Opt in to ntfy
+
+Use a private topic with access controls. Set `NTFY_TOPIC_URL` to an HTTPS topic URL and optionally `NTFY_TOKEN` to a bearer token in your environment or local `.env`. Keep both out of version control. The listener needs neither the API key nor the web server's webhook settings.
+
+Only `--live --notify` with at least one explicit `--term` enables messages. For example, run `python sentinel_engine.py --live --term hello --notify`. The sender publishes only matched OP_RETURN alerts. It sends a transaction reference, time, output amount and up to four matched labels. Raw payloads stay out of notifications. Choose terms accordingly because command arguments, output logs and notifications may reveal them.
+
+Use a test topic first. Writes run outside the WebSocket reader. The queue holds 64 pending notifications. Failed or overflowed messages are logged and skipped. No automatic replay occurs on restart.
+
 ## Offline tests
 
 ```sh
 python -m pip install httpx
-python -m unittest -v test_ingest test_api
+python -m unittest discover -v
 ```
 
-Tests mock the webhook receiver and require no live credentials.
+Tests use a local WebSocket server and mock external deliveries. No live credentials are needed.
 
 ## License & Sovereignty
 

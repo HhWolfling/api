@@ -13,6 +13,8 @@ Set these variables in the host's secret store or in a local `.env` next to `app
 - `CHAINSENTINEL_API_KEY` — use a new, private random value. There is no built-in key.
 - Set **one** destination. Use `DISCORD_WEBHOOK_URL` for a Discord webhook or `WEBHOOK_URL` for an HTTPS receiver that accepts JSON. Treat the full webhook URL as a secret.
 
+Generic API webhooks receive the full supplied OP_RETURN assembly in `asm`. Discord receives up to 600 characters. Listener ntfy messages omit raw payloads but may reveal up to four matched labels.
+
 Use a test destination first. Matching requests now make real outbound POSTs. If a webhook URL appeared in prior logs, rotate it before production use.
 
 Run locally with `python -m uvicorn app:app --host 127.0.0.1 --port 8000`. For a hosted service with a PORT variable, use `uvicorn app:app --host 0.0.0.0 --port $PORT`.
@@ -66,6 +68,8 @@ Run `python sentinel_engine.py --live --term hello` for a read-only subscription
 - Reconnects use backoff up to 60 seconds. A refused WebSocket handshake with HTTP 429 stops the process. The listener reports sequence gaps and remembers the latest 50,000 transaction IDs in memory. There is no gap recovery or durable deduplication.
 
 ### Opt in to ntfy
+
+The `.github/handshake.json` file contains descriptive metadata. It grants no permissions and cannot change authentication, opt-in, replay, filtering or delivery.
 
 Use a private topic with access controls. Set `NTFY_TOPIC_URL` to an HTTPS topic URL and optionally `NTFY_TOKEN` to a bearer token in your environment or local `.env`. Keep both out of version control. The listener needs neither the API key nor the web server's webhook settings.
 

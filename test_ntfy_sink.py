@@ -67,12 +67,28 @@ class NtfyTest(unittest.TestCase):
             self.assertFalse(publish(URL, "", EVENT | change))
         self.post.assert_not_called()
 
+    def test_rejects_nonmatches_without_posting(self):
+        missing = EVENT.copy()
+        del missing["matched_terms"]
+        for event in (
+            dict(EVENT, event="HIGH_VALUE_OUTPUT", value_sats=100_000_000),
+            missing,
+            dict(EVENT, matched_terms=None),
+            dict(EVENT, matched_terms="tag"),
+            dict(EVENT, matched_terms=[]),
+            dict(EVENT, matched_terms=["", "   ", 1]),
+        ):
+            with self.subTest(event=event):
+                self.post.reset_mock()
+                self.assertFalse(publish(URL, "", event))
+                self.post.assert_not_called()
+
     def test_status_and_transport(self):
-        event = dict(EVENT, event="HIGH_VALUE_OUTPUT", value_sats=100_000_000, matched_terms=[])
+        event = EVENT
         for status in (199, 200, 204, 299, 302, 401, 429, 500):
             self.post.return_value.status_code = status
             self.assertEqual(publish(URL, "", event), 200 <= status < 300)
-        self.assertIn(b"HIGH_VALUE_OUTPUT", self.post.call_args.kwargs["data"])
+        self.assertIn(b"OP_RETURN_DETECTED", self.post.call_args.kwargs["data"])
         self.post.side_effect = requests.Timeout(URL)
         with self.assertNoLogs():
             self.assertFalse(publish(URL, "", event))

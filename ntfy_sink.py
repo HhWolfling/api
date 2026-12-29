@@ -30,11 +30,12 @@ def _message(event: dict) -> bytes:
     index, sats = event["vout_index"], event["value_sats"]
     observed = datetime.fromisoformat(event["observed_at"])
     terms = event.get("matched_terms", [])
-    if (kind not in ("OP_RETURN_DETECTED", "HIGH_VALUE_OUTPUT")
+    if (kind != "OP_RETURN_DETECTED"
             or not re.fullmatch(r"[a-fA-F0-9]{64}", txid)
             or type(index) is not int or not 0 <= index <= 0xffffffff
             or type(sats) is not int or not 0 <= sats <= 2_100_000_000_000_000
-            or observed.tzinfo != timezone.utc or not isinstance(terms, list)):
+            or observed.tzinfo != timezone.utc or not isinstance(terms, list)
+            or not any(isinstance(term, str) and term.strip() for term in terms)):
         raise ValueError("Invalid notification")
     # Only configured terms belong here. Never forward raw transaction data.
     labels = [term[:40] for term in terms[:4] if isinstance(term, str) and term.isprintable()]
